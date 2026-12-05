@@ -17,10 +17,16 @@
     "./fonts.css": "./fonts.css",
     "./package.json": "./package.json"
   },
+  "files": [
+    "fonts.css",
+    "fonts",
+    "OFL.txt",
+    "README.md"
+  ],
   "publishConfig": {
     "access": "public"
   },
-  "sideEffects": false,
+  "sideEffects": ["**/*.css"],
   "keywords": [
     "starlight",
     "starlight-theme",

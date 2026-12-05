@@ -1,13 +1,6 @@
 ---
 /*
  * FontSizeControl — reader font-size switcher (A− / reset / A+).
- * Five steps (14 / 15.5 / 17 / 19 / 22px) around the theme base size; the choice is persisted in
- * localStorage and applied through `--lp-user-size` on <html>.
- * The active step is also exposed as `data-lp-step` (0–4) on <html> so
- * typography.css can scale line height with the chosen size.
- * A theme-injected inline script re-applies the saved value before first paint.
- *
- * Usage: place inside a Header override, e.g. next to <ThemeSelect />.
  */
 ---
 
@@ -18,34 +11,44 @@
 </lp-font-size>
 
 <script>
-	// ⚠️ 与 FontSizeSelect.astro / TypographyDropdown.astro / index.ts 预绘制脚本
-	// 的同款逻辑保持同步修改（有意多写）。
-	const LP_KEY = 'lp-font-size'
-	const LP_STEPS = ['14px', '15.5px', '17px', '19px', '22px']
-	const LP_DEFAULT = 2
+	import { LP_DEFAULT, LP_STEPS, applyStep, currentStep } from './font-size-state';
 
-	function currentStep(): number {
-		const v = document.documentElement.style.getPropertyValue('--lp-user-size').trim()
-		const i = LP_STEPS.indexOf(v)
-		return i === -1 ? LP_DEFAULT : i
-	}
+	if (!customElements.get('lp-font-size')) {
+		const instances = new Set<Element>();
 
-	function apply(step: number, persist = true) {
-		const clamped = Math.max(0, Math.min(LP_STEPS.length - 1, step))
-		document.documentElement.setAttribute('data-lp-step', String(clamped))
-		if (clamped === LP_DEFAULT) {
-			document.documentElement.style.removeProperty('--lp-user-size')
-			if (persist) localStorage.removeItem(LP_KEY)
-		} else {
-			document.documentElement.style.setProperty('--lp-user-size', LP_STEPS[clamped]!)
-			if (persist) localStorage.setItem(LP_KEY, LP_STEPS[clamped]!)
+		function syncButtons(el: Element, step: number) {
+			const dec = el.querySelector<HTMLButtonElement>('[data-lp-dec]');
+			const inc = el.querySelector<HTMLButtonElement>('[data-lp-inc]');
+			if (dec) dec.disabled = step <= 0;
+			if (inc) inc.disabled = step >= LP_STEPS.length - 1;
 		}
-	}
 
-	for (const el of document.querySelectorAll('lp-font-size')) {
-		el.querySelector('[data-lp-dec]')?.addEventListener('click', () => apply(currentStep() - 1))
-		el.querySelector('[data-lp-inc]')?.addEventListener('click', () => apply(currentStep() + 1))
-		el.querySelector('[data-lp-reset]')?.addEventListener('click', () => apply(LP_DEFAULT))
+		class LPFontSize extends HTMLElement {
+			private ac?: AbortController;
+
+			connectedCallback() {
+				this.ac?.abort();
+				this.ac = new AbortController();
+				const { signal } = this.ac;
+				instances.add(this);
+				syncButtons(this, currentStep());
+				this.querySelector('[data-lp-dec]')?.addEventListener('click', () => applyStep(currentStep() - 1), { signal });
+				this.querySelector('[data-lp-inc]')?.addEventListener('click', () => applyStep(currentStep() + 1), { signal });
+				this.querySelector('[data-lp-reset]')?.addEventListener('click', () => applyStep(LP_DEFAULT), { signal });
+			}
+
+			disconnectedCallback() {
+				this.ac?.abort();
+				instances.delete(this);
+			}
+		}
+
+		customElements.define('lp-font-size', LPFontSize);
+
+		new MutationObserver(() => {
+			const step = currentStep();
+			for (const el of instances) syncButtons(el, step);
+		}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lp-step'] });
 	}
 </script>
 
@@ -64,8 +67,16 @@
 			font-weight: 600;
 			line-height: 1;
 		}
-		lp-font-size button:hover {
+		lp-font-size button:is(:hover, :focus-visible):not(:disabled) {
 			color: var(--sl-color-text-accent);
+		}
+		lp-font-size button:focus-visible {
+			outline: 2px solid var(--sl-color-accent);
+			outline-offset: 2px;
+		}
+		lp-font-size button:disabled {
+			opacity: 0.4;
+			cursor: default;
 		}
 		lp-font-size [data-lp-dec] {
 			font-size: 0.75rem;

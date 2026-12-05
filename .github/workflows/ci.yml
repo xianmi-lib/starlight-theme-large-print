@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node packages/theme/scripts/gen-paper-presets.mjs --check
+      - run: node --test packages/theme/test/theme.test.mjs
+      - working-directory: demo
+        run: npm ci && npm run build

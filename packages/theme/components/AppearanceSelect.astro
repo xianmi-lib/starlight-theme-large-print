@@ -60,7 +60,7 @@ const icons = {
 ---
 
 <lp-appearance class="lp-appearance">
-	<button type="button" class="lp-appearance-trigger" aria-haspopup="true" aria-expanded="false" aria-label={labels.trigger}>
+	<button type="button" class="lp-appearance-trigger" aria-expanded="false" aria-label={labels.trigger}>
 		<svg class="icon label-icon" aria-hidden="true" data-lp-app-icon viewBox="0 0 24 24" fill="currentColor" set:html={icons.laptop}></svg>
 		<span class="trigger-label">{labels.trigger}</span>
 		<span class="paper-dot" data-lp-app-dot hidden aria-hidden="true"></span>
@@ -69,9 +69,9 @@ const icons = {
 		</svg>
 	</button>
 	<div class="lp-appearance-panel" hidden>
-		<button type="button" class="lp-app-row" data-lp-app-value="auto">{labels.followSystem}</button>
-		<button type="button" class="lp-app-row" data-lp-app-value="light">{labels.light}</button>
-		<button type="button" class="lp-app-row" data-lp-app-value="dark">{labels.dark}</button>
+		<button type="button" class="lp-app-row" data-lp-app-value="auto" aria-pressed="false">{labels.followSystem}</button>
+		<button type="button" class="lp-app-row" data-lp-app-value="light" aria-pressed="false">{labels.light}</button>
+		<button type="button" class="lp-app-row" data-lp-app-value="dark" aria-pressed="false">{labels.dark}</button>
 		<hr class="lp-divider" />
 		<div class="lp-swatch-grid" role="group" aria-label={labels.paperGroup}>
 			{PAPER_PRESETS.map((p, i) => (
@@ -95,6 +95,7 @@ const icons = {
 	// 纸张色表 import 自 appearance-presets.ts（相对导入随组件打包；index.ts 预绘制
 	// 脚本构建期序列化同一数据源——数据不双写）。
 	import { PAPER_PRESETS } from './appearance-presets';
+	import { clampPanelToViewport } from './font-size-state';
 
 	const LP_APPEARANCE_KEY = 'lp-appearance';
 	const LP_STARLIGHT_KEY = 'starlight-theme';
@@ -153,7 +154,7 @@ const icons = {
 		if (value.startsWith('paper:')) {
 			const p = presetOf(value.slice(6));
 			paperId = p ? p.id : null;
-			mode = p ? p.mode : 'light';
+			mode = p ? p.mode : 'auto';
 		} else if (value === 'light' || value === 'dark') {
 			mode = value;
 		}
@@ -220,40 +221,52 @@ const icons = {
 		for (const root of instances) syncRoot(root);
 	}
 
+	let panelSeq = 0;
+
 	function setOpen(root: Element, open: boolean) {
 		const trigger = root.querySelector<HTMLButtonElement>('.lp-appearance-trigger');
 		const panel = root.querySelector<HTMLElement>('.lp-appearance-panel');
 		if (!trigger || !panel) return;
 		panel.hidden = !open;
 		trigger.setAttribute('aria-expanded', String(open));
-		if (open) {
-			// 视口夹取（同 TypographyDropdown：面板平移不动触发器，320px+ 完整可见）
-			panel.style.insetInlineStart = '0px';
-			const pr = panel.getBoundingClientRect();
-			const vw = document.documentElement.clientWidth;
-			let shift = 0;
-			if (pr.left < 8) shift = 8 - pr.left;
-			else if (pr.right > vw - 8) shift = vw - 8 - pr.right;
-			if (shift !== 0) panel.style.insetInlineStart = `${shift}px`;
-		}
+		if (open) clampPanelToViewport(panel);
 	}
 
 	if (!customElements.get('lp-appearance')) {
 		class LPAppearance extends HTMLElement {
+			private ac?: AbortController;
+
 			connectedCallback() {
+				this.ac?.abort();
+				this.ac = new AbortController();
+				const { signal } = this.ac;
 				instances.add(this);
 				syncRoot(this);
-				this.querySelector<HTMLButtonElement>('.lp-appearance-trigger')?.addEventListener('click', () =>
-					setOpen(this, this.querySelector<HTMLElement>('.lp-appearance-panel')?.hidden ?? true)
+				const trigger = this.querySelector<HTMLButtonElement>('.lp-appearance-trigger');
+				const panel = this.querySelector<HTMLElement>('.lp-appearance-panel');
+				if (trigger && panel) {
+					if (!panel.id) panel.id = `lp-app-panel-${++panelSeq}`;
+					trigger.setAttribute('aria-controls', panel.id);
+				}
+				trigger?.addEventListener(
+					'click',
+					() => setOpen(this, panel?.hidden ?? true),
+					{ signal },
 				);
 				for (const btn of this.querySelectorAll('[data-lp-app-value]')) {
-					btn.addEventListener('click', () => {
-						applyState(btn.getAttribute('data-lp-app-value') ?? 'auto', { persist: true, emit: true });
-						setOpen(this, false);
-					});
+					btn.addEventListener(
+						'click',
+						(e) => {
+							applyState(btn.getAttribute('data-lp-app-value') ?? 'auto', { persist: true, emit: true });
+							setOpen(this, false);
+							if ((e as MouseEvent).detail === 0) trigger?.focus();
+						},
+						{ signal },
+					);
 				}
 			}
 			disconnectedCallback() {
+				this.ac?.abort();
 				instances.delete(this);
 			}
 		}
@@ -355,6 +368,7 @@ const icons = {
 			background-color: var(--dot-color, var(--sl-color-gray-3));
 			border: 1px solid var(--sl-color-gray-5);
 			pointer-events: none;
+			forced-color-adjust: none;
 		}
 
 		@media (min-width: 50rem) {
@@ -443,6 +457,9 @@ const icons = {
 			outline: 2px solid var(--sl-color-accent-high);
 			outline-offset: 1px;
 		}
+		.lp-swatch[aria-pressed='true'] .lp-swatch-chip {
+			box-shadow: inset 0 0 0 2px var(--sl-color-bg);
+		}
 
 		.lp-swatch-chip {
 			display: block;
@@ -451,6 +468,7 @@ const icons = {
 			border-radius: 0.25rem;
 			background-color: var(--swatch-bg);
 			border: 1px solid var(--swatch-fg);
+			forced-color-adjust: none;
 		}
 	}
 </style>

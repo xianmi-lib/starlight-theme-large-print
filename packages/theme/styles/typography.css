@@ -40,7 +40,7 @@
    conflict with dev's async Vite style injection. */
 html[data-lp-step='0'] { --lp-lh-base: 2.1; }
 html[data-lp-step='1'] { --lp-lh-base: 2.05; }
-html[data-lp-step='2'] { --lp-lh-base: 2; }
+html[data-lp-step='2'] { --lp-lh-base: var(--lp-line-height, 2); }
 html[data-lp-step='3'] { --lp-lh-base: 1.95; }
 html[data-lp-step='4'] { --lp-lh-base: 1.9; }
 

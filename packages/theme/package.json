@@ -29,7 +29,8 @@
     "styles"
   ],
   "peerDependencies": {
-    "@astrojs/starlight": ">=0.42.0"
+    "@astrojs/starlight": ">=0.42.0",
+    "astro": ">=6.0.0 || >=7.0.0"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -37,7 +38,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "sideEffects": false,
+  "sideEffects": ["**/*.css"],
   "keywords": [
     "starlight",
     "starlight-plugin",
